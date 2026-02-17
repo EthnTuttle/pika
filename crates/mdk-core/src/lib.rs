@@ -137,6 +137,16 @@ pub struct MdkConfig {
     ///
     /// Default: 604800 (1 week)
     pub snapshot_ttl_seconds: u64,
+
+    /// Inner-rumor kinds that should NOT be persisted to storage.
+    ///
+    /// When a received application message is decrypted and the inner rumor's
+    /// `kind` matches one of these values, the message and processed-message
+    /// records are skipped.  The `Message` struct is still returned to the
+    /// caller so it can be handled in memory (e.g. typing indicators).
+    ///
+    /// Default: empty (all kinds are stored)
+    pub ephemeral_kinds: Vec<nostr::Kind>,
 }
 
 impl Default for MdkConfig {
@@ -148,6 +158,7 @@ impl Default for MdkConfig {
             maximum_forward_distance: 1000, // 1000 forward messages
             epoch_snapshot_retention: 5,
             snapshot_ttl_seconds: 604800, // 1 week
+            ephemeral_kinds: Vec::new(),
         }
     }
 }
@@ -579,6 +590,7 @@ pub mod tests {
                 max_future_skew_secs: 120,
                 epoch_snapshot_retention: 5,
                 snapshot_ttl_seconds: 604800,
+                ..Default::default()
             };
 
             let alice_keys = Keys::generate();

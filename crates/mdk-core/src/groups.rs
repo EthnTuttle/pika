@@ -1422,6 +1422,17 @@ where
         group_id: &GroupId,
         serialized_content: Vec<u8>,
     ) -> Result<Event, Error> {
+        self.build_message_event_with_tags(group_id, serialized_content, &[])
+    }
+
+    /// Like [`build_message_event`](Self::build_message_event) but allows extra
+    /// tags on the outer wrapper (e.g. NIP-40 `expiration`).
+    pub(crate) fn build_message_event_with_tags(
+        &self,
+        group_id: &GroupId,
+        serialized_content: Vec<u8>,
+        extra_tags: &[Tag],
+    ) -> Result<Event, Error> {
         let group = self.get_group(group_id)?.ok_or(Error::GroupNotFound)?;
 
         // Export secret
@@ -1444,11 +1455,16 @@ where
         // Generate ephemeral key
         let ephemeral_nostr_keys: Keys = Keys::generate();
 
-        let tag: Tag = Tag::custom(TagKind::h(), [hex::encode(group.nostr_group_id)]);
+        let h_tag: Tag = Tag::custom(TagKind::h(), [hex::encode(group.nostr_group_id)]);
 
-        let event = EventBuilder::new(Kind::MlsGroupMessage, encrypted_content)
-            .tag(tag)
-            .sign_with_keys(&ephemeral_nostr_keys)?;
+        let mut builder = EventBuilder::new(Kind::MlsGroupMessage, encrypted_content)
+            .tag(h_tag);
+
+        for t in extra_tags {
+            builder = builder.tag(t.clone());
+        }
+
+        let event = builder.sign_with_keys(&ephemeral_nostr_keys)?;
 
         Ok(event)
     }
