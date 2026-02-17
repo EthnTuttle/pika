@@ -1159,10 +1159,11 @@ public struct ChatViewState: Equatable, Hashable {
     public var isAdmin: Bool
     public var messages: [ChatMessage]
     public var canLoadOlder: Bool
+    public var typingMembers: [TypingMember]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(chatId: String, isGroup: Bool, groupName: String?, members: [MemberInfo], isAdmin: Bool, messages: [ChatMessage], canLoadOlder: Bool) {
+    public init(chatId: String, isGroup: Bool, groupName: String?, members: [MemberInfo], isAdmin: Bool, messages: [ChatMessage], canLoadOlder: Bool, typingMembers: [TypingMember]) {
         self.chatId = chatId
         self.isGroup = isGroup
         self.groupName = groupName
@@ -1170,6 +1171,7 @@ public struct ChatViewState: Equatable, Hashable {
         self.isAdmin = isAdmin
         self.messages = messages
         self.canLoadOlder = canLoadOlder
+        self.typingMembers = typingMembers
     }
 
 
@@ -1194,7 +1196,8 @@ public struct FfiConverterTypeChatViewState: FfiConverterRustBuffer {
                 members: FfiConverterSequenceTypeMemberInfo.read(from: &buf),
                 isAdmin: FfiConverterBool.read(from: &buf),
                 messages: FfiConverterSequenceTypeChatMessage.read(from: &buf),
-                canLoadOlder: FfiConverterBool.read(from: &buf)
+                canLoadOlder: FfiConverterBool.read(from: &buf),
+                typingMembers: FfiConverterSequenceTypeTypingMember.read(from: &buf)
         )
     }
 
@@ -1206,6 +1209,7 @@ public struct FfiConverterTypeChatViewState: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isAdmin, into: &buf)
         FfiConverterSequenceTypeChatMessage.write(value.messages, into: &buf)
         FfiConverterBool.write(value.canLoadOlder, into: &buf)
+        FfiConverterSequenceTypeTypingMember.write(value.typingMembers, into: &buf)
     }
 }
 
@@ -1708,6 +1712,60 @@ public func FfiConverterTypeRouter_lower(_ value: Router) -> RustBuffer {
     return FfiConverterTypeRouter.lower(value)
 }
 
+
+public struct TypingMember: Equatable, Hashable {
+    public var pubkey: String
+    public var name: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pubkey: String, name: String?) {
+        self.pubkey = pubkey
+        self.name = name
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TypingMember: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTypingMember: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TypingMember {
+        return
+            try TypingMember(
+                pubkey: FfiConverterString.read(from: &buf),
+                name: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TypingMember, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.pubkey, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypingMember_lift(_ buf: RustBuffer) throws -> TypingMember {
+    return try FfiConverterTypeTypingMember.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypingMember_lower(_ value: TypingMember) -> RustBuffer {
+    return FfiConverterTypeTypingMember.lower(value)
+}
+
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
@@ -1759,6 +1817,8 @@ public enum AppAction: Equatable, Hashable {
     case archiveChat(chatId: String
     )
     case reactToMessage(chatId: String, messageId: String, emoji: String
+    )
+    case typingStarted(chatId: String
     )
     case clearToast
     case foregrounded
@@ -1864,21 +1924,24 @@ public struct FfiConverterTypeAppAction: FfiConverterRustBuffer {
         case 26: return .reactToMessage(chatId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), emoji: try FfiConverterString.read(from: &buf)
         )
 
-        case 27: return .clearToast
-
-        case 28: return .foregrounded
-
-        case 29: return .openPeerProfile(pubkey: try FfiConverterString.read(from: &buf)
+        case 27: return .typingStarted(chatId: try FfiConverterString.read(from: &buf)
         )
 
-        case 30: return .closePeerProfile
+        case 28: return .clearToast
 
-        case 31: return .refreshFollowList
+        case 29: return .foregrounded
 
-        case 32: return .followUser(pubkey: try FfiConverterString.read(from: &buf)
+        case 30: return .openPeerProfile(pubkey: try FfiConverterString.read(from: &buf)
         )
 
-        case 33: return .unfollowUser(pubkey: try FfiConverterString.read(from: &buf)
+        case 31: return .closePeerProfile
+
+        case 32: return .refreshFollowList
+
+        case 33: return .followUser(pubkey: try FfiConverterString.read(from: &buf)
+        )
+
+        case 34: return .unfollowUser(pubkey: try FfiConverterString.read(from: &buf)
         )
 
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2026,34 +2089,39 @@ public struct FfiConverterTypeAppAction: FfiConverterRustBuffer {
             FfiConverterString.write(emoji, into: &buf)
 
 
-        case .clearToast:
+        case let .typingStarted(chatId):
             writeInt(&buf, Int32(27))
+            FfiConverterString.write(chatId, into: &buf)
 
 
-        case .foregrounded:
+        case .clearToast:
             writeInt(&buf, Int32(28))
 
 
-        case let .openPeerProfile(pubkey):
+        case .foregrounded:
             writeInt(&buf, Int32(29))
+
+
+        case let .openPeerProfile(pubkey):
+            writeInt(&buf, Int32(30))
             FfiConverterString.write(pubkey, into: &buf)
 
 
         case .closePeerProfile:
-            writeInt(&buf, Int32(30))
-
-
-        case .refreshFollowList:
             writeInt(&buf, Int32(31))
 
 
-        case let .followUser(pubkey):
+        case .refreshFollowList:
             writeInt(&buf, Int32(32))
+
+
+        case let .followUser(pubkey):
+            writeInt(&buf, Int32(33))
             FfiConverterString.write(pubkey, into: &buf)
 
 
         case let .unfollowUser(pubkey):
-            writeInt(&buf, Int32(33))
+            writeInt(&buf, Int32(34))
             FfiConverterString.write(pubkey, into: &buf)
 
         }
@@ -2984,6 +3052,31 @@ fileprivate struct FfiConverterSequenceTypeReactionSummary: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeReactionSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTypingMember: FfiConverterRustBuffer {
+    typealias SwiftType = [TypingMember]
+
+    public static func write(_ value: [TypingMember], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTypingMember.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TypingMember] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TypingMember]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTypingMember.read(from: &buf))
         }
         return seq
     }
